@@ -132,6 +132,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IBullionDealer>(provider =>
             CreateDealer(provider, "igold", options => options.IgoldProductUrl, IgoldPageParser.Parse));
         services.AddSingleton<IBullionService, BullionService>();
+        services.AddSingleton<IProductPageQuotes, ProductPageQuotes>();
 
         return services;
     }

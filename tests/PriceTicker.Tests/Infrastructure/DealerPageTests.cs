@@ -182,3 +182,43 @@ public sealed class DealerPageTests
             clock ?? new FakeTimeProvider(),
             NullLogger<DealerPageDealer>.Instance);
 }
+
+public sealed class ProductPageQuotesTests
+{
+    [Theory]
+    [InlineData("https://igold.bg/srebarna-moneta-1-unciya", "igold")]
+    [InlineData("https://www.tavex.bg/zlato/zlatna-moneta-britaniya/", "Tavex")]
+    [InlineData("https://example.com/gold", null)]
+    [InlineData("http://igold.bg/plain-http", null)]
+    public void DealerOf_KnowsTheSupportedSites(string page, string? dealer)
+    {
+        var quotes = Create(StubHttpMessageHandler.Json(""));
+
+        Assert.Equal(dealer, quotes.DealerOf(new Uri(page)));
+    }
+
+    [Fact]
+    public async Task ReadsAnyProductPageOfAKnownDealer()
+    {
+        const string coin = """<span class="productUpdatePriceSell">45.10 €</span><span class="productUpdatePriceBuy">40.20 €</span>""";
+        var quotes = Create(StubHttpMessageHandler.Json(coin));
+
+        var result = await quotes.GetQuoteAsync(new Uri("https://igold.bg/srebarna-moneta-1-unciya"), CancellationToken.None);
+
+        var quote = Assert.IsType<BullionQuoteAvailable>(result).Quote;
+        Assert.Equal(("igold", 45.10m, 40.20m), (quote.Dealer, quote.BuyPrice, quote.BuybackPrice));
+    }
+
+    [Fact]
+    public async Task UnknownSite_IsReportedNotRead()
+    {
+        var quotes = Create(StubHttpMessageHandler.Json(""));
+
+        var result = await quotes.GetQuoteAsync(new Uri("https://example.com/gold"), CancellationToken.None);
+
+        Assert.Equal("Unsupported dealer.", Assert.IsType<BullionQuoteUnavailable>(result).Reason);
+    }
+
+    private static ProductPageQuotes Create(StubHttpMessageHandler handler) =>
+        new(new StubHttpClientFactory(handler, new Uri("https://igold.bg/")), new FakeTimeProvider(), NullLogger<DealerPageDealer>.Instance);
+}

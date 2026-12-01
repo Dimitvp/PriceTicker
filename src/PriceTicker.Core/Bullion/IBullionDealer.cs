@@ -14,3 +14,16 @@ public interface IBullionService
 {
     Task<IReadOnlyList<BullionQuoteResult>> GetQuotesAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Reads buy and buyback prices from any product page of a supported dealer (a bar, a coin, silver),
+/// not only the bar the dealers above were set up for.
+/// </summary>
+public interface IProductPageQuotes
+{
+    /// <summary>The dealer the page belongs to, or null when no reader knows its site.</summary>
+    string? DealerOf(Uri productPage);
+
+    /// <summary>Reports problems as <see cref="BullionQuoteUnavailable"/>; throws only on cancellation.</summary>
+    Task<BullionQuoteResult> GetQuoteAsync(Uri productPage, CancellationToken cancellationToken);
+}
