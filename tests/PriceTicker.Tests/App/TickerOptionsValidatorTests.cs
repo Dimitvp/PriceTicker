@@ -86,6 +86,23 @@ public sealed class TickerOptionsValidatorTests
         AssertFailsWith(_validator.Validate(null, options), "'a' has Isin 'US0378331006', which is not a valid ISIN");
     }
 
+    [Theory]
+    [InlineData(2.5, 250.0, -1.0, "Fees cannot be negative")]
+    [InlineData(null, null, 1.25, "Fees needs Quantity and Invested")]
+    public void Validate_WithInvalidFees_Fails(double? quantity, double? invested, double fees, string expected)
+    {
+        var options = Options(TimeSpan.FromMinutes(5), Instrument("a"));
+        options.Holdings["a"] = new HoldingOptions
+        {
+            PurchasePrice = 100m,
+            Quantity = (decimal?)quantity,
+            Invested = (decimal?)invested,
+            Fees = (decimal)fees,
+        };
+
+        AssertFailsWith(_validator.Validate(null, options), expected);
+    }
+
     [Fact]
     public void Validate_WithPositionOnly_Succeeds()
     {

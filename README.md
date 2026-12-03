@@ -118,9 +118,10 @@ build. Start from `appsettings.Local.example.json`:
     "Holdings": {
       // Keyed by instrument Id. Prices exclude commissions; copy the alert levels from IBKR.
       "smh": { "PurchasePrice": 100.00, "ReviewAtOrBelow": 80.00, "SellAtOrBelow": 60.00, "SellAtOrAbove": 150.00 },
-      // A position built by monthly buys: no single purchase price. Copy Position and
-      // Position × Avg Price (commissions included) from IBKR after each purchase.
-      "sxr8": { "Quantity": 2.0, "Invested": 1000.00, "FirstPurchase": "2026-01-15" }
+      // A position built by monthly buys: no single purchase price. The opening balance: units,
+      // the money for them and the commissions on top (Invested + Fees = IBKR Cost Basis).
+      // Later buys are best recorded in the app (see "Recording purchases" below).
+      "sxr8": { "Quantity": 2.0, "Invested": 1000.00, "Fees": 2.50, "FirstPurchase": "2026-01-15" }
     },
     // Optional headed sections, in order; instruments in no group come last without a heading.
     "Groups": [
@@ -131,6 +132,16 @@ build. Start from `appsettings.Local.example.json`:
   "GoldBar": { "Name": "Gold bar · Valcambi 10 g", "PurchasePrice": 1000.00, "ProfitTargetsPercent": [5, 7] }
 }
 ```
+
+### Recording purchases
+
+Right-click a row → **Purchases…** to record a buy as the broker shows it: date, units, amount and
+fees (0 for Revolut's free trades). The row's Invested, Value now, Gain and Held since update at
+once. Purchases are kept in `%LOCALAPPDATA%\PriceTicker\purchases.json`, apart from the exe, so
+installing a new version never touches them; each instrument's position is its opening balance from
+this file plus the purchases recorded there. A purchase entered by mistake can be removed in the same
+window. "Invested" shows the money for the units; hover it to see the fees and the total the gain
+is measured against.
 
 Alert levels are copied, not synced: when you change an alert in IBKR, update this file. Without a
 `GoldBar` section the panel is hidden. The dealer pages are not an API; if a site is redesigned the

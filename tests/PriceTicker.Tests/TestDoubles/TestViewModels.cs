@@ -4,6 +4,7 @@ using PriceTicker.App.Configuration;
 using PriceTicker.App.Platform;
 using PriceTicker.App.ViewModels;
 using PriceTicker.Core.History;
+using PriceTicker.Core.Holdings;
 using PriceTicker.Core.Quotas;
 using PriceTicker.Core.Quotes;
 
@@ -26,6 +27,8 @@ internal static class TestViewModels
         IList<GroupOptions>? groups = null,
         IExtendedHoursQuoteService? extendedHours = null,
         IDailyQuotaSource? quota = null,
+        IPurchaseLedger? purchases = null,
+        IDictionary<string, HoldingOptions>? holdings = null,
         params string[] ids)
     {
         var options = new TickerOptions
@@ -39,6 +42,7 @@ internal static class TestViewModels
                 Provider = "Fake",
             })],
             Groups = groups ?? [],
+            Holdings = new Dictionary<string, HoldingOptions>(holdings ?? new Dictionary<string, HoldingOptions>(), StringComparer.OrdinalIgnoreCase),
         };
 
         return new TickerViewModel(
@@ -50,6 +54,7 @@ internal static class TestViewModels
             Options.Create(options),
             clock,
             autoStart ?? new FakeAutoStart(),
+            purchases ?? new FakePurchaseLedger(),
             NullLogger<TickerViewModel>.Instance);
     }
 }

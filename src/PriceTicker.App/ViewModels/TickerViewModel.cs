@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using PriceTicker.App.Configuration;
 using PriceTicker.App.Platform;
 using PriceTicker.Core.History;
+using PriceTicker.Core.Holdings;
 using PriceTicker.Core.Instruments;
 using PriceTicker.Core.Quotas;
 using PriceTicker.Core.Quotes;
@@ -25,6 +26,8 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
     private readonly TimeSpan _refreshInterval;
     private readonly IReadOnlyList<Instrument> _instruments;
     private readonly Dictionary<string, QuoteItemViewModel> _itemsById;
+    private readonly Dictionary<string, Holding> _openingHoldings;
+    private readonly IPurchaseLedger _purchaseLedger;
     private bool _isRevertingStartsWithWindows;
     private CancellationTokenSource? _rangeChange;
     private readonly Dictionary<ChartRange, LoadedCharts> _chartCache = [];
@@ -51,6 +54,7 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         IOptions<TickerOptions> options,
         TimeProvider timeProvider,
         IAutoStart autoStart,
+        IPurchaseLedger purchaseLedger,
         ILogger<TickerViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(quoteService);
@@ -59,6 +63,7 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(quotaSource);
         ArgumentNullException.ThrowIfNull(goldBar);
         ArgumentNullException.ThrowIfNull(autoStart);
+        ArgumentNullException.ThrowIfNull(purchaseLedger);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
@@ -70,6 +75,7 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         GoldBar = goldBar;
         _timeProvider = timeProvider;
         _autoStart = autoStart;
+        _purchaseLedger = purchaseLedger;
         _logger = logger;
 
         // Field, not property: reading the current state must not write it back.
@@ -79,9 +85,12 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         _refreshInterval = settings.RefreshInterval;
         _instruments = [.. settings.Instruments.Select(instrument => instrument.ToInstrument())];
 
+        _openingHoldings = settings.Holdings.ToDictionary(
+            holding => holding.Key, holding => holding.Value.ToHolding(), StringComparer.OrdinalIgnoreCase);
         Items = [.. _instruments.Select(instrument =>
-            new QuoteItemViewModel(instrument, settings.Holdings.TryGetValue(instrument.Id, out var holding) ? holding.ToHolding() : null, timeProvider))];
-        _itemsById = Items.ToDictionary(item => item.InstrumentId, StringComparer.Ordinal);
+            new QuoteItemViewModel(instrument, HoldingFor(instrument.Id), timeProvider))];
+        _itemsById = Items.ToDictionary(item => item.InstrumentId, StringComparer.OrdinalIgnoreCase);
+        purchaseLedger.Changed += OnPurchasesChanged;
         Groups = BuildGroups(settings.Groups, Items);
     }
 
@@ -363,6 +372,7 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
     /// <summary>Cancels a chart load still in flight; the container calls this on exit.</summary>
     public void Dispose()
     {
+        _purchaseLedger.Changed -= OnPurchasesChanged;
         _isDisposed = true;
         _rangeChange?.Cancel();
         _rangeChange?.Dispose();
@@ -402,6 +412,33 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         finally
         {
             _isRevertingStartsWithWindows = false;
+        }
+    }
+
+    /// <summary>The purchases window for a row: its recorded purchases and a form for a new one.</summary>
+    public PurchasesViewModel CreatePurchases(QuoteItemViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var opening = _openingHoldings.GetValueOrDefault(item.InstrumentId)?.Position;
+        return new PurchasesViewModel(item.InstrumentId, item.DisplayName, opening, _purchaseLedger, _timeProvider);
+    }
+
+    // The configured holding (purchase price, alerts, opening position) plus the purchases recorded in the app.
+    private Holding? HoldingFor(string instrumentId)
+    {
+        var opening = _openingHoldings.GetValueOrDefault(instrumentId);
+        var position = Position.From(opening?.Position, _purchaseLedger.PurchasesOf(instrumentId));
+        return opening is null && position is null
+            ? null
+            : new Holding(opening?.PurchasePrice, opening?.Alerts ?? PriceAlerts.None, position);
+    }
+
+    private void OnPurchasesChanged(object? sender, string instrumentId)
+    {
+        if (_itemsById.TryGetValue(instrumentId, out var item))
+        {
+            item.UpdateHolding(HoldingFor(item.InstrumentId));
+            OnPropertyChanged(nameof(ShowsPositions));
         }
     }
 

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using PriceTicker.App.ViewModels;
 
 namespace PriceTicker.App.Views;
 
@@ -57,6 +58,26 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnHideClicked(object? sender, RoutedEventArgs e) => Hide();
+
+    // Right-click on a row: record or remove purchases of that instrument.
+    private async void OnPurchasesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: QuoteItemViewModel item } || DataContext is not TickerViewModel ticker)
+        {
+            return;
+        }
+
+        // An async void handler: an exception here would end the app, so it is logged instead.
+        try
+        {
+            var window = new PurchasesWindow { DataContext = ticker.CreatePurchases(item) };
+            await window.ShowDialog(this);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Serilog.Log.Error(ex, "Could not open the purchases of {InstrumentId}.", item.InstrumentId);
+        }
+    }
 
     private void OnExitClicked(object? sender, RoutedEventArgs e) => Close();
 }

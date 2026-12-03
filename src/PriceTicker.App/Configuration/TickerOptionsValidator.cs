@@ -77,6 +77,15 @@ public sealed class TickerOptionsValidator : IValidateOptions<TickerOptions>
             yield return $"{prefix}:Quantity and Invested must be greater than zero.";
         }
 
+        if (holding.Fees < 0m)
+        {
+            yield return $"{prefix}:Fees cannot be negative.";
+        }
+        else if (holding.Fees is not null && !holding.HasPosition)
+        {
+            yield return $"{prefix}:Fees needs Quantity and Invested.";
+        }
+
         if (holding.PurchasePrice is null && !holding.HasPosition)
         {
             yield return $"{prefix} needs a PurchasePrice, or Quantity and Invested.";

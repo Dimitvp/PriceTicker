@@ -77,8 +77,14 @@ public sealed class HoldingOptions
     /// <summary>Units held (IBKR: Position). Set together with <see cref="Invested"/>.</summary>
     public decimal? Quantity { get; set; }
 
-    /// <summary>Total money put in, commissions included (IBKR: Position × Avg Price, or Cost Basis).</summary>
+    /// <summary>Money that bought the units, fees excluded (put the commissions in <see cref="Fees"/>).</summary>
     public decimal? Invested { get; set; }
+
+    /// <summary>
+    /// Broker fees paid on the purchases; optional. Invested + Fees is the IBKR cost basis
+    /// (Position × Avg Price), and the gain is measured against that total.
+    /// </summary>
+    public decimal? Fees { get; set; }
 
     /// <summary>Date of the first purchase ("2030-03-10"), to show how long the position has been held.</summary>
     public DateOnly? FirstPurchase { get; set; }
@@ -89,6 +95,6 @@ public sealed class HoldingOptions
         new(
             PurchasePrice,
             new PriceAlerts(ReviewAtOrBelow, SellAtOrBelow, SellAtOrAbove),
-            HasPosition ? new Position(Quantity!.Value, Invested!.Value, FirstPurchase) : null);
+            HasPosition ? new Position(Quantity!.Value, Invested!.Value, FirstPurchase, Fees ?? 0m) : null);
 }
 

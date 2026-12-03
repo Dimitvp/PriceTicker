@@ -320,6 +320,11 @@
                   <DataTemplate x:DataType="vm:QuoteItemViewModel">
                     <Border Classes="row" Margin="0,1"
                             Classes.review="{Binding IsReviewAlert}" Classes.sell="{Binding IsSellAlert}">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Purchases…" Click="OnPurchasesClicked" />
+                      </ContextMenu>
+                    </Border.ContextMenu>
                     <Grid Classes.stale="{Binding IsStale}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
@@ -370,7 +375,8 @@
                                    IsVisible="{Binding ShowsExtendedHours}" />
                       </StackPanel>
                       <!-- The position columns: empty for instruments without a configured position. -->
-                      <TextBlock Grid.Column="4" Classes="position" Text="{Binding InvestedText}" />
+                      <TextBlock Grid.Column="4" Classes="position" Text="{Binding InvestedText}"
+                                 ToolTip.Tip="{Binding InvestedDescription}" Background="Transparent" />
                       <TextBlock Grid.Column="5" Classes="position value" Classes.loss="{Binding IsPositionDown}"
                                  Text="{Binding PositionValueText}" />
                       <TextBlock Grid.Column="6" Classes="position" MinWidth="72"

@@ -18,8 +18,7 @@ internal static class AppLog
         "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}";
 
     /// <summary>The folder holding the log files.</summary>
-    public static string Folder { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PriceTicker", "logs");
+    public static string Folder { get; } = Path.Combine(AppData.Folder, "logs");
 
     /// <summary>
     /// A logger that writes each event to disk straight away (no buffering),

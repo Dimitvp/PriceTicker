@@ -6,9 +6,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PriceTicker.Core.Bullion;
 using PriceTicker.Core.History;
+using PriceTicker.Core.Holdings;
 using PriceTicker.Core.Quotas;
 using PriceTicker.Core.Quotes;
 using PriceTicker.Infrastructure.Bullion;
+using PriceTicker.Infrastructure.Holdings;
 using PriceTicker.Infrastructure.Tradegate;
 using PriceTicker.Infrastructure.TwelveData;
 using PriceTicker.Infrastructure.Yahoo;
@@ -133,6 +135,21 @@ public static class ServiceCollectionExtensions
             CreateDealer(provider, "igold", options => options.IgoldProductUrl, IgoldPageParser.Parse));
         services.AddSingleton<IBullionService, BullionService>();
         services.AddSingleton<IProductPageQuotes, ProductPageQuotes>();
+
+        return services;
+    }
+
+    /// <summary>Registers the <see cref="IPurchaseLedger"/> kept in the JSON file at <paramref name="path"/>.</summary>
+    public static IServiceCollection AddPriceTickerPurchases(this IServiceCollection services, string path)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IPurchaseLedger>(provider => new JsonPurchaseLedger(
+            path,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<JsonPurchaseLedger>>()));
 
         return services;
     }

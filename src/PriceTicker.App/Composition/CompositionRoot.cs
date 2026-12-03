@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PriceTicker.App.Configuration;
+using PriceTicker.App.Diagnostics;
 using PriceTicker.App.Platform;
 using PriceTicker.App.ViewModels;
 using PriceTicker.Infrastructure.DependencyInjection;
@@ -35,6 +36,7 @@ internal static class CompositionRoot
 
         services.AddPriceTickerQuotes(configuration);
         services.AddPriceTickerBullion(configuration);
+        services.AddPriceTickerPurchases(AppData.PurchasesFile);
 
         services.AddOptions<TickerOptions>()
             .Bind(configuration.GetSection(TickerOptions.SectionName))

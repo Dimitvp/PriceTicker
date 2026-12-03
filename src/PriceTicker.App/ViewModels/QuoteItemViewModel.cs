@@ -18,7 +18,7 @@ public sealed partial class QuoteItemViewModel : ObservableObject
     private string _currency = string.Empty;
     private decimal? _dailyChangePercent;
     private PriceHistory? _history;
-    private readonly Holding? _holding;
+    private Holding? _holding;
     private readonly TimeProvider _clock;
     private Market? _market;
 
@@ -86,6 +86,10 @@ public sealed partial class QuoteItemViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isPositionDown;
+
+    /// <summary>Tooltip on Invested when fees were paid: units, fees and the total the gain is measured against.</summary>
+    [ObservableProperty]
+    private string? _investedDescription;
 
     /// <summary>The review alert (−20%) has been reached: the row turns yellow.</summary>
     [ObservableProperty]
@@ -297,6 +301,32 @@ public sealed partial class QuoteItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Replaces what is known about the holding, e.g. after a purchase was recorded, and shows it
+    /// against the last price at once.
+    /// </summary>
+    public void UpdateHolding(Holding? holding)
+    {
+        _holding = holding;
+        ClearHolding();
+        AlertDescription = holding is null ? null : DescribeAlerts(holding.Alerts, AlertLevel.None);
+        if (_lastPrice is { } price)
+        {
+            ShowHolding(price);
+        }
+
+        OnPropertyChanged(nameof(HasPosition));
+    }
+
+    private void ClearHolding()
+    {
+        HoldingText = string.Empty;
+        InvestedText = PositionValueText = PositionGainText = HeldSinceText = HeldForText = string.Empty;
+        InvestedDescription = null;
+        IsPositionUp = IsPositionDown = IsReviewAlert = IsSellAlert = false;
+        AlertBadge = string.Empty;
+    }
+
     private void ShowPosition(Position? position, decimal price)
     {
         if (position is null)
@@ -306,6 +336,9 @@ public sealed partial class QuoteItemViewModel : ObservableObject
 
         var gain = position.GainPercent(price);
         InvestedText = Formats.Price(position.Invested);
+        InvestedDescription = position.Fees > 0m
+            ? $"{Formats.Price(position.Invested)} {_currency} in units + {Formats.Price(position.Fees)} {_currency} fees = {Formats.Price(position.TotalCost)} {_currency}. The gain is measured against the total."
+            : null;
         PositionValueText = Formats.Price(position.ValueAt(price));
         PositionGainText = $"{Formats.Signed(gain)} %";
         IsPositionUp = gain > 0m;

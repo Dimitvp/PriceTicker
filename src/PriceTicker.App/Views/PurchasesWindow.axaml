@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PriceTicker.App.ViewModels"
+        x:Class="PriceTicker.App.Views.PurchasesWindow"
+        x:DataType="vm:PurchasesViewModel"
+        Title="{Binding Title}"
+        SizeToContent="WidthAndHeight"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#2B2B2E">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#F2F2F7" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="#8E8E93" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="Foreground" Value="#8E8E93" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <!-- Light red, as for a position below its cost; readable with deuteranopia. -->
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#FF5A5A" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="MinWidth" Value="110" />
+    </Style>
+  </Window.Styles>
+
+  <StackPanel Margin="16" Spacing="12" MinWidth="560">
+    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+    <TextBlock Classes="hint" Text="{Binding OpeningText}" IsVisible="{Binding HasOpening}"
+               TextWrapping="Wrap" MaxWidth="560" />
+
+    <!-- New purchase: as the broker shows it. -->
+    <Grid ColumnDefinitions="Auto,12,Auto,12,Auto,12,Auto,12,Auto" RowDefinitions="Auto,4,Auto">
+      <TextBlock Classes="heading" Grid.Column="0" Text="Date" />
+      <TextBlock Classes="heading" Grid.Column="2" Text="Units" />
+      <TextBlock Classes="heading" Grid.Column="4" Text="Amount (EUR)" />
+      <TextBlock Classes="heading" Grid.Column="6" Text="Fees (EUR)" />
+      <CalendarDatePicker Grid.Row="2" Grid.Column="0" MinWidth="150" SelectedDate="{Binding Date}" SelectedDateFormat="Short" />
+      <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding QuantityText}" Watermark="0.41257813" />
+      <TextBox Grid.Row="2" Grid.Column="4" Text="{Binding AmountText}" Watermark="50" />
+      <TextBox Grid.Row="2" Grid.Column="6" Text="{Binding FeesText}" />
+      <Button Grid.Row="2" Grid.Column="8" Content="Add" Command="{Binding AddCommand}" IsDefault="True" />
+    </Grid>
+    <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+
+    <TextBlock Classes="hint" Text="Recorded here, newest first:" />
+    <ItemsControl ItemsSource="{Binding Purchases}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:PurchaseRowViewModel">
+          <Grid ColumnDefinitions="100,120,110,100,80,*" Margin="0,2">
+            <TextBlock Grid.Column="0" Text="{Binding DateText}" />
+            <TextBlock Grid.Column="1" Text="{Binding QuantityText}" ToolTip.Tip="Units" />
+            <TextBlock Grid.Column="2" Text="{Binding PriceText, StringFormat='@ {0}'}" ToolTip.Tip="Price per unit" />
+            <TextBlock Grid.Column="3" Text="{Binding AmountText}" ToolTip.Tip="Amount (EUR)" />
+            <TextBlock Grid.Column="4" Classes="hint" Text="{Binding FeesText, StringFormat='+ {0}'}" ToolTip.Tip="Fees (EUR)" />
+            <Button Grid.Column="5" HorizontalAlignment="Right" Content="Remove"
+                    Command="{Binding $parent[ItemsControl].((vm:PurchasesViewModel)DataContext).RemoveCommand}"
+                    CommandParameter="{Binding}" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Classes="hint" Text="None yet." IsVisible="{Binding !Purchases.Count}" />
+  </StackPanel>
+</Window>

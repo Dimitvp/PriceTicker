@@ -229,6 +229,7 @@ public sealed class HoldingAndGoldBarTests
             Options.Create(options),
             new FakeTimeProvider(),
             new FakeAutoStart(),
+            new FakePurchaseLedger(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<TickerViewModel>.Instance);
 
         viewModel.RefreshNowCommand.Execute(null);
