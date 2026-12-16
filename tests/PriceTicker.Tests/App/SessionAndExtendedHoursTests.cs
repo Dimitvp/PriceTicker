@@ -62,9 +62,9 @@ public sealed class SessionAndExtendedHoursTests
 
         await viewModel.RefreshAsync(CancellationToken.None);
 
-        Assert.Equal("Twelve Data: 742 / 800 left today", viewModel.QuotaText);
-        Assert.True(viewModel.HasQuota);
-        Assert.False(viewModel.IsQuotaLow);
+        Assert.Equal("Twelve Data: 742 / 800 left today", viewModel.Quota.Text);
+        Assert.True(viewModel.Quota.IsVisible);
+        Assert.False(viewModel.Quota.IsLow);
     }
 
     [Fact]

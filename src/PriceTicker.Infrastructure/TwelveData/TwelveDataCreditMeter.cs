@@ -26,6 +26,10 @@ public sealed class TwelveDataCreditMeter
     public const int CreditsPerMinute = 8;
     public const int DefaultDailyLimit = 800;
 
+    /// <summary>Shown with the counter: what a refresh costs and how the count is kept up to date.</summary>
+    internal const string QuotaNote =
+        "Each refresh uses about 2 credits (Bitcoin price and chart); the server's own count is read once an hour.";
+
     private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
 
     private readonly TimeProvider _clock;
@@ -110,7 +114,7 @@ public sealed class TwelveDataCreditMeter
             var now = _clock.GetUtcNow();
             StartNewDayIfDue(now);
             var nextMidnight = new DateTimeOffset(now.UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
-            return new DailyQuota(ProviderName, _usedToday, _dailyLimit, nextMidnight);
+            return new DailyQuota(ProviderName, _usedToday, _dailyLimit, nextMidnight, CreditsPerMinute, QuotaNote);
         }
     }
 

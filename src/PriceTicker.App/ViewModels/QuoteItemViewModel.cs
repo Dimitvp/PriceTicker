@@ -26,12 +26,16 @@ public sealed partial class QuoteItemViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(instrument);
         _clock = clock ?? TimeProvider.System;
+        Instrument = instrument;
         InstrumentId = instrument.Id;
         DisplayName = instrument.DisplayName;
         IsinText = instrument.Isin?.Value ?? string.Empty;
         _holding = holding;
         AlertDescription = holding is null ? null : DescribeAlerts(holding.Alerts, AlertLevel.None);
     }
+
+    /// <summary>The instrument this row shows.</summary>
+    public Instrument Instrument { get; }
 
     public string InstrumentId { get; }
 

@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using Microsoft.Extensions.Http.Resilience;
+using Polly;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -66,7 +68,8 @@ public static class ServiceCollectionExtensions
             client.Timeout = options.Timeout;
             client.DefaultRequestHeaders.UserAgent.Add(UserAgent);
             client.MaxResponseContentBufferSize = MaxResponseBytes;
-        });
+        })
+        .AddTransientRetry();
 
         services.AddHttpClient(TwelveDataProvider.HttpClientName, (provider, client) =>
         {
@@ -85,7 +88,11 @@ public static class ServiceCollectionExtensions
             client.Timeout = options.Timeout;
             client.DefaultRequestHeaders.UserAgent.Add(UserAgent);
             client.MaxResponseContentBufferSize = MaxResponseBytes;
-        });
+        })
+        .AddTransientRetry();
+
+        // Twelve Data has no retry on purpose: every request costs a credit, and the credit meter
+        // reserves exactly one per request sent.
 
         // One instance per provider, exposed under each interface it implements.
         services.AddSingleton<YahooChartProvider>();
@@ -127,7 +134,8 @@ public static class ServiceCollectionExtensions
             client.Timeout = provider.GetRequiredService<IOptions<BullionOptions>>().Value.Timeout;
             client.DefaultRequestHeaders.UserAgent.Add(UserAgent);
             client.MaxResponseContentBufferSize = MaxPageBytes;
-        });
+        })
+        .AddTransientRetry();
 
         services.AddSingleton<IBullionDealer>(provider =>
             CreateDealer(provider, "Tavex", options => options.TavexProductUrl, TavexPageParser.Parse));
@@ -166,6 +174,24 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IHttpClientFactory>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<DealerPageDealer>>());
+
+    /// <summary>
+    /// Retries a request that failed for a passing reason (a dropped connection, HTTP 5xx, 408 or
+    /// 429) twice, after about 1 and 2 seconds. The client's own Timeout still bounds the whole call,
+    /// retries included. A refresh comes every few minutes anyway, so more attempts would not help.
+    /// </summary>
+    private static IHttpClientBuilder AddTransientRetry(this IHttpClientBuilder builder)
+    {
+        builder.AddResilienceHandler("transient-retry", pipeline => pipeline.AddRetry(new HttpRetryStrategyOptions
+        {
+            MaxRetryAttempts = 2,
+            Delay = TimeSpan.FromSeconds(1),
+            BackoffType = DelayBackoffType.Exponential,
+            UseJitter = true,
+        }));
+
+        return builder;
+    }
 
     private static bool IsAbsoluteHttps(Uri? uri) =>
         uri is { IsAbsoluteUri: true } && uri.Scheme == Uri.UriSchemeHttps;
