@@ -29,6 +29,7 @@ internal static class TestViewModels
         IDailyQuotaSource? quota = null,
         IPurchaseLedger? purchases = null,
         IDictionary<string, HoldingOptions>? holdings = null,
+        IReadOnlyDictionary<string, string>? symbols = null,
         params string[] ids)
     {
         var options = new TickerOptions
@@ -38,7 +39,7 @@ internal static class TestViewModels
             {
                 Id = id,
                 DisplayName = id,
-                Symbol = id,
+                Symbol = symbols?.GetValueOrDefault(id) ?? id,
                 Provider = "Fake",
             })],
             Groups = groups ?? [],

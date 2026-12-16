@@ -24,5 +24,12 @@ internal sealed class FakeQuotaSource(DailyQuota? quota) : IDailyQuotaSource
 {
     public static FakeQuotaSource None() => new(null);
 
+    public static IDailyQuotaSource Throwing(Exception exception) => new ThrowingQuotaSource(exception);
+
     public Task<DailyQuota?> GetDailyQuotaAsync(CancellationToken cancellationToken) => Task.FromResult(quota);
+}
+
+internal sealed class ThrowingQuotaSource(Exception exception) : IDailyQuotaSource
+{
+    public Task<DailyQuota?> GetDailyQuotaAsync(CancellationToken cancellationToken) => Task.FromException<DailyQuota?>(exception);
 }

@@ -18,6 +18,7 @@ public sealed record Instrument
         Symbol = symbol;
         ProviderKey = providerKey;
         Isin = isin;
+        Market = new MarketKey(providerKey, symbol);
     }
 
     /// <summary>Stable identifier, unique within the configured list.</summary>
@@ -34,4 +35,10 @@ public sealed record Instrument
 
     /// <summary>The security's ISIN; none for a coin.</summary>
     public Isin? Isin { get; }
+
+    /// <summary>
+    /// What is actually fetched: the provider and its symbol. Two instruments with the same market
+    /// (one ETF shown in two accounts) have the same prices and chart.
+    /// </summary>
+    public MarketKey Market { get; }
 }

@@ -26,24 +26,16 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
     private readonly TimeSpan _refreshInterval;
     private readonly IReadOnlyList<Instrument> _instruments;
     private readonly Dictionary<string, QuoteItemViewModel> _itemsById;
+    private readonly MarketRows _marketRows;
     private readonly Dictionary<string, Holding> _openingHoldings;
     private readonly IPurchaseLedger _purchaseLedger;
     private bool _isRevertingStartsWithWindows;
     private CancellationTokenSource? _rangeChange;
-    private readonly Dictionary<ChartRange, LoadedCharts> _chartCache = [];
+    private readonly ChartCache _chartCache;
     private bool _isDisposed;
-
-    /// <summary>
-    /// Long-range charts move slowly, so they are re-fetched at most this often rather than on
-    /// every refresh. This keeps Twelve Data's free plan (800 credits a day) well within limits.
-    /// </summary>
-    internal static readonly TimeSpan LongRangeChartMaxAge = TimeSpan.FromHours(1);
 
     /// <summary>Showing the window again refreshes it when the last prices are older than this.</summary>
     internal static readonly TimeSpan RefreshOnShowAfter = TimeSpan.FromMinutes(1);
-
-    /// <summary>Below this many credits left today, the counter turns to the "down" colour.</summary>
-    internal const int LowQuotaThreshold = 100;
 
     public TickerViewModel(
         IQuoteService quoteService,
@@ -90,6 +82,8 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         Items = [.. _instruments.Select(instrument =>
             new QuoteItemViewModel(instrument, HoldingFor(instrument.Id), timeProvider))];
         _itemsById = Items.ToDictionary(item => item.InstrumentId, StringComparer.OrdinalIgnoreCase);
+        _marketRows = new MarketRows(Items);
+        _chartCache = new ChartCache(timeProvider, _refreshInterval);
         purchaseLedger.Changed += OnPurchasesChanged;
         Groups = BuildGroups(settings.Groups, Items);
     }
@@ -104,6 +98,9 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
 
     /// <summary>The physical gold bar panel (hidden when no bar is configured).</summary>
     public GoldBarViewModel GoldBar { get; }
+
+    /// <summary>The footer counter of the daily request allowance.</summary>
+    public QuotaViewModel Quota { get; } = new();
 
     public static IReadOnlyList<ChartRangeOption> Ranges { get; } =
     [
@@ -131,19 +128,6 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
     /// <summary>A refresh is running; the refresh button is dimmed meanwhile.</summary>
     [ObservableProperty]
     private bool _isRefreshing;
-
-    /// <summary>"Twelve Data: 742 / 800 left today"; empty when no provider has a daily limit.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuota))]
-    private string _quotaText = string.Empty;
-
-    [ObservableProperty]
-    private string? _quotaDescription;
-
-    [ObservableProperty]
-    private bool _isQuotaLow;
-
-    public bool HasQuota => QuotaText.Length > 0;
 
     [ObservableProperty]
     private bool _isAlwaysOnTop = true;
@@ -198,7 +182,9 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
             : RefreshSafelyAsync(cancellationToken);
 
     /// <summary>
-    /// Fetches all prices and, when due, the charts for the selected range, in parallel.
+    /// Fetches all prices and, when due, the charts for the selected range, in parallel. Each market
+    /// is fetched once, however many rows show it. Only a failure of the prices themselves fails the
+    /// refresh: the Tradegate line, the charts, the quota and the gold bar each fail on their own.
     /// A call made while another is running is ignored.
     /// </summary>
     internal async Task RefreshAsync(CancellationToken cancellationToken)
@@ -212,34 +198,35 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         try
         {
             var range = SelectedRange.Range;
-            var quotesTask = _quoteService.GetQuotesAsync(_instruments, cancellationToken);
+            var instruments = _marketRows.Instruments;
+            var quotesTask = _quoteService.GetQuotesAsync(instruments, cancellationToken);
 
             // Tradegate only matters while the home exchange is shut; rows not yet priced are included.
-            var extendedHoursTask = _extendedHoursService.GetQuotesAsync(
-                [.. _instruments.Where(instrument => _itemsById[instrument.Id] is { HasIsin: true, IsMarketOpen: false })],
+            var extendedHoursTask = FetchOptionalAsync(
+                "Tradegate quotes",
+                () => _extendedHoursService.GetQuotesAsync(
+                    _marketRows.InstrumentsWhere(row => row is { HasIsin: true, IsMarketOpen: false }),
+                    cancellationToken),
                 cancellationToken);
-            var historyTask = AreChartsDue(range)
-                ? _historyService.GetHistoryAsync(_instruments, range, cancellationToken)
+            var historyTask = _chartCache.IsDueOnRefresh(range)
+                ? FetchOptionalAsync("Charts", () => _historyService.GetHistoryAsync(instruments, range, cancellationToken), cancellationToken)
                 : null;
+
             // Dealer pages are slower than the price APIs: started now, awaited last, so they never hold back prices.
-            var goldBarTask = GoldBar.RefreshAsync(cancellationToken);
-            await Task.WhenAll(historyTask is null ? [quotesTask, extendedHoursTask] : [quotesTask, extendedHoursTask, historyTask]);
+            var goldBarTask = RunOptionalAsync("Gold bar", () => GoldBar.RefreshAsync(cancellationToken), cancellationToken);
 
             var quotes = await quotesTask;
-            foreach (var result in quotes)
-            {
-                ItemFor(result)?.Apply(result);
-            }
+            ApplyToRows(quotes, (row, result) => row.Apply(result));
 
             // After the home prices, which the extended-hours change is measured against.
-            foreach (var result in await extendedHoursTask)
+            if (await extendedHoursTask is { } extendedHours)
             {
-                ItemFor(result)?.ApplyExtendedHours(result);
+                ApplyToRows(extendedHours, (row, result) => row.ApplyExtendedHours(result));
             }
 
-            if (historyTask is not null)
+            if (historyTask is not null && await historyTask is { } history)
             {
-                ApplyHistory(await historyTask, range);
+                ApplyHistory(history, range);
             }
 
             if (quotes.Any(result => result is QuoteAvailable))
@@ -249,7 +236,10 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
             }
 
             // Last, so the count includes the credits this refresh has just spent.
-            ShowQuota(await _quotaSource.GetDailyQuotaAsync(cancellationToken));
+            await RunOptionalAsync(
+                "Quota",
+                async () => Quota.Show(await _quotaSource.GetDailyQuotaAsync(cancellationToken), _timeProvider.GetUtcNow()),
+                cancellationToken);
 
             await goldBarTask;
         }
@@ -259,29 +249,44 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void ShowQuota(DailyQuota? quota)
+    // A step besides the prices: a failure is logged and leaves that part as it was, never the prices.
+    private async Task RunOptionalAsync(string step, Func<Task> run, CancellationToken cancellationToken)
     {
-        if (quota is null)
+        try
         {
-            QuotaText = string.Empty;
-            QuotaDescription = null;
-            IsQuotaLow = false;
-            return;
+            await run();
         }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogStepFailed(ex, step);
+        }
+    }
 
-        QuotaText = $"{quota.Provider}: {quota.Left} / {quota.Limit} left today";
-        QuotaDescription =
-            $"{quota.Provider} free plan: {quota.Limit} credits a day, 8 a minute. Used today: {quota.Used}. " +
-            $"Resets at {Formats.ClockTime(quota.ResetsAt, _timeProvider.GetUtcNow())}. " +
-            "Each refresh uses about 2 (Bitcoin price and chart); the server's own count is read once an hour. " +
-            "Yahoo and Tradegate have no published daily limit.";
-        IsQuotaLow = quota.Left < LowQuotaThreshold;
+    // As above, for a step whose result is applied later; null when it failed.
+    private async Task<T?> FetchOptionalAsync<T>(string step, Func<Task<T>> run, CancellationToken cancellationToken)
+        where T : class
+    {
+        T? result = null;
+        await RunOptionalAsync(step, async () => result = await run(), cancellationToken);
+        return result;
+    }
+
+    private void ApplyToRows<TResult>(IEnumerable<TResult> results, Action<QuoteItemViewModel, TResult> apply)
+        where TResult : InstrumentResult
+    {
+        foreach (var result in results)
+        {
+            foreach (var row in _marketRows.RowsFor(result))
+            {
+                apply(row, result);
+            }
+        }
     }
 
     /// <summary>Loads the charts for <paramref name="range"/> only; prices are left as they are.</summary>
     internal async Task LoadHistoryAsync(ChartRange range, CancellationToken cancellationToken)
     {
-        var results = await _historyService.GetHistoryAsync(_instruments, range, cancellationToken);
+        var results = await _historyService.GetHistoryAsync(_marketRows.Instruments, range, cancellationToken);
         ApplyHistory(results, range);
     }
 
@@ -292,11 +297,9 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // Switching back to a range seen recently costs no request: Twelve Data's free plan allows
-        // only 8 a minute, and clicking through the ranges would otherwise use them up.
-        if (_chartCache.TryGetValue(value.Range, out var cached) && !IsExpired(cached, MaxChartAge(value.Range)))
+        if (_chartCache.TryGetFresh(value.Range, out var cached))
         {
-            ApplyHistory(cached.Results, value.Range);
+            ApplyHistory(cached, value.Range);
             return;
         }
 
@@ -333,18 +336,6 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         }
     }
 
-    // On refresh, short ranges are always re-fetched; long ones only once they are an hour old.
-    private bool AreChartsDue(ChartRange range) =>
-        IsShortRange(range)
-        || !_chartCache.TryGetValue(range, out var cached)
-        || IsExpired(cached, LongRangeChartMaxAge);
-
-    private TimeSpan MaxChartAge(ChartRange range) => IsShortRange(range) ? _refreshInterval : LongRangeChartMaxAge;
-
-    private static bool IsShortRange(ChartRange range) => range is ChartRange.Day or ChartRange.Week;
-
-    private bool IsExpired(LoadedCharts charts, TimeSpan maxAge) => _timeProvider.GetUtcNow() - charts.LoadedAt >= maxAge;
-
     private void ApplyHistory(IReadOnlyList<HistoryResult> results, ChartRange range)
     {
         // Results can arrive after the user picked another range; those are stale.
@@ -353,20 +344,8 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
             return;
         }
 
-        foreach (var result in results)
-        {
-            ItemFor(result)?.ApplyHistory(result);
-        }
-
-        // Only complete sets are reused; a missing chart is retried on the next request.
-        if (results.All(result => result is HistoryAvailable))
-        {
-            _chartCache[range] = new LoadedCharts(results, _timeProvider.GetUtcNow());
-        }
-        else
-        {
-            _chartCache.Remove(range);
-        }
+        ApplyToRows(results, (row, result) => row.ApplyHistory(result));
+        _chartCache.Store(range, results);
     }
 
     /// <summary>Cancels a chart load still in flight; the container calls this on exit.</summary>
@@ -378,9 +357,6 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         _rangeChange?.Dispose();
         _rangeChange = null;
     }
-
-    private QuoteItemViewModel? ItemFor(InstrumentResult result) =>
-        _itemsById.GetValueOrDefault(result.Instrument.Id);
 
     // Tray menu items do not write their check state back, so they flip the setting through commands.
     [RelayCommand]
@@ -477,10 +453,12 @@ public sealed partial class TickerViewModel : ObservableObject, IDisposable
         }
     }
 
-    private sealed record LoadedCharts(IReadOnlyList<HistoryResult> Results, DateTimeOffset LoadedAt);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Price refresh failed.")]
     private partial void LogRefreshFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Step} failed during a refresh; prices were still updated.")]
+    private partial void LogStepFailed(Exception exception, string step);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Loading charts failed.")]
     private partial void LogHistoryFailed(Exception exception);

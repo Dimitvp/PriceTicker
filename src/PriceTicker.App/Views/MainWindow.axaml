@@ -451,9 +451,9 @@
       </Border>
 
       <Grid ColumnDefinitions="Auto,*">
-        <TextBlock Classes="footer" Classes.low="{Binding IsQuotaLow}"
-                   Text="{Binding QuotaText}" ToolTip.Tip="{Binding QuotaDescription}"
-                   IsVisible="{Binding HasQuota}" Background="Transparent" />
+        <TextBlock Classes="footer" Classes.low="{Binding Quota.IsLow}"
+                   Text="{Binding Quota.Text}" ToolTip.Tip="{Binding Quota.Description}"
+                   IsVisible="{Binding Quota.IsVisible}" Background="Transparent" />
         <TextBlock Grid.Column="1" Classes="footer" Text="{Binding LastUpdatedText}" HorizontalAlignment="Right" Margin="24,0,0,0" />
       </Grid>
     </StackPanel>

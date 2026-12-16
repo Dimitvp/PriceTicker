@@ -152,7 +152,7 @@ public sealed class TickerViewModelChartTests
         await SelectAndWaitAsync(viewModel, history, ChartRange.Year);
         await SelectAndWaitAsync(viewModel, history, ChartRange.ThreeMonths);
 
-        clock.Advance(TickerViewModel.LongRangeChartMaxAge);
+        clock.Advance(ChartCache.LongRangeMaxAge);
         await SelectAndWaitAsync(viewModel, history, ChartRange.Year);
 
         Assert.Equal(2, history.RequestedRanges.Count(r => r == ChartRange.Year));
