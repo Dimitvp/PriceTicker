@@ -31,3 +31,7 @@ secrets.json
 # OS
 Thumbs.db
 .DS_Store
+
+# Local working files: build scripts, backups and patches kept beside the code
+.claude-build/
+*.patch
