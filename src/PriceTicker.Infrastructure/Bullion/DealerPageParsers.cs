@@ -75,10 +75,11 @@ internal static partial class TavexPageParser
 }
 
 /// <summary>
-/// igold product pages show the main product's prices in spans with the classes
-/// <c>productUpdatePriceSell</c> (you buy) and <c>productUpdatePriceBuy</c> (you sell), e.g.
-/// <c>&lt;span class="productUpdatePriceSell"&gt;1130.34 €&lt;/span&gt;</c>. Related products use
-/// suffixed classes, which the exact class match skips.
+/// igold product pages show the main product's prices in spans whose class carries the product id,
+/// e.g. <c>Продаваме &lt;span class="price-sell-31"&gt;1177.95&lt;/span&gt; €</c> (you buy) and
+/// <c>Купуваме &lt;span class="price-buy-31"&gt;1151.17&lt;/span&gt; €</c> (you sell). The main product's
+/// sell price comes first on the page, and the buyback price is read for that same id, so a related
+/// product's prices are never paired with it.
 /// </summary>
 internal static partial class IgoldPageParser
 {
@@ -86,18 +87,26 @@ internal static partial class IgoldPageParser
     {
         ArgumentNullException.ThrowIfNull(html);
 
-        return PriceIn(SellSpan().Match(html)) is { } buy && PriceIn(BuySpan().Match(html)) is { } buyback
-            ? new DealerPrices(buy, buyback)
+        var sell = SellSpan().Match(html);
+        if (!sell.Success)
+        {
+            return null;
+        }
+
+        var buy = BuySpan().Matches(html).FirstOrDefault(match => match.Groups["id"].Value == sell.Groups["id"].Value);
+
+        return PriceIn(sell) is { } buyPrice && PriceIn(buy) is { } buybackPrice
+            ? new DealerPrices(buyPrice, buybackPrice)
             : null;
     }
 
-    private static decimal? PriceIn(Match match) =>
-        match.Success && PriceText.TryParse(match.Groups["price"].Value, out var price) ? price : null;
+    private static decimal? PriceIn(Match? match) =>
+        match is { Success: true } && PriceText.TryParse(match.Groups["price"].Value, out var price) ? price : null;
 
-    [GeneratedRegex("""class="productUpdatePriceSell">(?<price>[^<]{1,40})<""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("""class="price-sell-(?<id>\d{1,10})">(?<price>[^<]{1,40})<""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex SellSpan();
 
-    [GeneratedRegex("""class="productUpdatePriceBuy">(?<price>[^<]{1,40})<""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("""class="price-buy-(?<id>\d{1,10})">(?<price>[^<]{1,40})<""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex BuySpan();
 }
 

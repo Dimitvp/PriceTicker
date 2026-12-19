@@ -15,10 +15,12 @@ public sealed class DealerPageTests
         <div class="item-list__label">Цена при обратно изкупуване </div> <div class="item-list__data">1103,00 €</div>
         """;
 
+    // igold excerpt read on 19.12.2026, after the site's redesign; the trailing spans stand for a related product.
     private const string IgoldPage = """
-        <td class="pl-3.5"><span class="productUpdatePriceSell">1130.34 €</span></td>
-        <td class="pl-3.5"><span class="productUpdatePriceBuy">1104.64 €</span></td>
-        <span class="productUpdatePriceSell-44">5 590.00 €</span>
+        Продаваме <span class="price-sell-31">1177.95</span> €
+        Купуваме <span class="price-buy-31">1151.17</span> €
+        <td class="pl-3.5"><span class="inline-block opacity-0 animate-fade-in-elem"><span class="price-sell-31">1177.95</span> €</span></td>
+        <span class="price-buy-44">5590.00</span> € <span class="price-sell-44">5700.00</span> €
         """;
 
     [Fact]
@@ -60,13 +62,16 @@ public sealed class DealerPageTests
     [Fact]
     public void Igold_ReadsMainProductPrices_IgnoringRelatedProducts()
     {
-        Assert.Equal(new DealerPrices(1130.34m, 1104.64m), IgoldPageParser.Parse(IgoldPage));
+        Assert.Equal(new DealerPrices(1177.95m, 1151.17m), IgoldPageParser.Parse(IgoldPage));
     }
 
-    [Fact]
-    public void Igold_WithOnlyOneOfThePrices_ReturnsNull()
+    [Theory]
+    [InlineData("""<span class="price-sell-31">1177.95</span> €""")]
+    [InlineData("""<span class="price-sell-31">1177.95</span> € <span class="price-buy-44">5590.00</span> €""")]
+    [InlineData("""<span class="productUpdatePriceSell">1130.34 €</span><span class="productUpdatePriceBuy">1104.64 €</span>""")]
+    public void Igold_WithoutBothPricesOfOneProduct_ReturnsNull(string html)
     {
-        Assert.Null(IgoldPageParser.Parse("""<span class="productUpdatePriceSell">1130.34 €</span>"""));
+        Assert.Null(IgoldPageParser.Parse(html));
     }
 
     [Theory]
@@ -105,7 +110,7 @@ public sealed class DealerPageTests
         var result = await dealer.GetQuoteAsync(CancellationToken.None);
 
         var quote = Assert.IsType<BullionQuoteAvailable>(result).Quote;
-        Assert.Equal(("igold", 1130.34m, 1104.64m), (quote.Dealer, quote.BuyPrice, quote.BuybackPrice));
+        Assert.Equal(("igold", 1177.95m, 1151.17m), (quote.Dealer, quote.BuyPrice, quote.BuybackPrice));
         Assert.Equal(clock.GetUtcNow(), quote.AsOf);
     }
 
@@ -114,7 +119,7 @@ public sealed class DealerPageTests
     [InlineData(1133, 900)]
     public async Task Dealer_WithImplausiblePrices_RefusesThem(decimal buy, decimal buyback)
     {
-        var page = $"""<span class="productUpdatePriceSell">{buy} €</span><span class="productUpdatePriceBuy">{buyback} €</span>""";
+        var page = $"""<span class="price-sell-31">{buy}</span> €<span class="price-buy-31">{buyback}</span> €""";
         var dealer = CreateDealer(StubHttpMessageHandler.Json(page), IgoldPageParser.Parse);
 
         var result = await dealer.GetQuoteAsync(CancellationToken.None);
@@ -200,7 +205,7 @@ public sealed class ProductPageQuotesTests
     [Fact]
     public async Task ReadsAnyProductPageOfAKnownDealer()
     {
-        const string coin = """<span class="productUpdatePriceSell">45.10 €</span><span class="productUpdatePriceBuy">40.20 €</span>""";
+        const string coin = """<span class="price-sell-58">45.10</span> €<span class="price-buy-58">40.20</span> €""";
         var quotes = Create(StubHttpMessageHandler.Json(coin));
 
         var result = await quotes.GetQuoteAsync(new Uri("https://igold.bg/srebarna-moneta-1-unciya"), CancellationToken.None);
