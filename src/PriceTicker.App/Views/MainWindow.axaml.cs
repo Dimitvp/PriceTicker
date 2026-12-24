@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform;
 using PriceTicker.App.ViewModels;
 
 namespace PriceTicker.App.Views;
@@ -11,48 +12,102 @@ public sealed partial class MainWindow : Window
 {
     private const int ScreenMargin = 24;
 
+    // Below this width (in device-independent units) the compact layout gives up the least important columns.
+    private const double CompactBelowWidth = 900;
+
+    private CornerOffset _offset = new(ScreenMargin, ScreenMargin);
+    private bool _isDragging;
+
     public MainWindow()
     {
         InitializeComponent();
-        SizeChanged += KeepRightEdgeInPlace;
+        SizeChanged += (_, _) => MoveToOffset();
+        PositionChanged += (_, _) => FollowDrag();
+        ScalingChanged += (_, _) => FitToScreen();
+        Screens.Changed += (_, _) => OnScreensChanged();
     }
+
+    private Screen? CurrentScreen => Screens.ScreenFromWindow(this) ?? Screens.Primary;
+
+    private PixelSize SizeInPixels => PixelSize.FromSize(ClientSize, DesktopScaling);
 
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        PlaceInTopRightCorner();
+        FitToScreen();
+        MoveToOffset();
     }
 
-    private void PlaceInTopRightCorner()
+    // A move with the button up means that the drag, which the operating system runs, is over.
+    protected override void OnPointerMoved(PointerEventArgs e)
     {
-        var screen = Screens.Primary;
-        if (screen is null)
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPointerMoved(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            _isDragging = false;
+        }
+    }
+
+    // Another resolution or monitor, for example when a remote desktop session connects from a laptop.
+    private void OnScreensChanged()
+    {
+        _isDragging = false;
+        FitToScreen();
+        MoveToOffset();
+    }
+
+    // The window sizes to its content; these limits make the content adapt once the screen is too small for it.
+    private void FitToScreen()
+    {
+        if (CurrentScreen is not { } screen)
         {
             return;
         }
 
-        var area = screen.WorkingArea;
-        var widthInPixels = (int)Math.Ceiling(Bounds.Width * screen.Scaling);
-        Position = new PixelPoint(area.Right - widthInPixels - ScreenMargin, area.Y + ScreenMargin);
+        var available = screen.WorkingArea.Size.ToSize(screen.Scaling);
+        var margins = 2 * ScreenMargin / screen.Scaling;
+        MaxWidth = Math.Max(available.Width - margins, 0);
+        MaxHeight = Math.Max(available.Height - margins, 0);
+        SetCompact(MaxWidth < CompactBelowWidth);
     }
 
-    // The window sizes to its content, so it widens once prices load. Growing leftwards keeps
-    // it anchored where it was placed or dragged, instead of running off the right edge.
-    private void KeepRightEdgeInPlace(object? sender, SizeChangedEventArgs e)
+    internal void SetCompact(bool isCompact)
     {
-        if (!e.WidthChanged || e.PreviousSize.Width <= 0)
+        if (Root.Classes.Contains("compact") == isCompact)
         {
             return;
         }
 
-        var growthInPixels = (int)Math.Round((e.NewSize.Width - e.PreviousSize.Width) * DesktopScaling);
-        Position = new PixelPoint(Position.X - growthInPixels, Position.Y);
+        // Shared columns never become narrower while the scope lives, so a new layout starts a new scope.
+        Grid.SetIsSharedSizeScope(Columns, false);
+        Root.Classes.Set("compact", isCompact);
+        Grid.SetIsSharedSizeScope(Columns, true);
+    }
+
+    private void MoveToOffset()
+    {
+        if (!_isDragging && CurrentScreen is { } screen)
+        {
+            Position = _offset.ToPosition(SizeInPixels, screen.WorkingArea);
+        }
+    }
+
+    // Only the user's own moves are remembered: the system also moves windows when the resolution changes.
+    private void FollowDrag()
+    {
+        if (_isDragging && CurrentScreen is { } screen)
+        {
+            _offset = CornerOffset.Of(new PixelRect(Position, SizeInPixels), screen.WorkingArea);
+            FitToScreen();
+        }
     }
 
     private void OnDragAreaPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
+            _isDragging = true;
             BeginMoveDrag(e);
         }
     }

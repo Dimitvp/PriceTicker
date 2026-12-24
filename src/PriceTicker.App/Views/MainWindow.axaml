@@ -57,6 +57,7 @@
       <Setter Property="Foreground" Value="#A3A3A3" />
     </Style>
     <Style Selector="controls|Sparkline">
+      <Setter Property="Width" Value="180" />
       <Setter Property="Stroke" Value="#A3A3A3" />
     </Style>
     <Style Selector="controls|Sparkline.up">
@@ -235,9 +236,19 @@
     <Style Selector="ListBox.ranges ListBoxItem:selected:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#3A3A3C" />
     </Style>
+
+    <!-- Compact layout for narrow screens (set in code-behind): a shorter chart and no "Held since". -->
+    <Style Selector="Border.compact controls|Sparkline">
+      <Setter Property="Width" Value="100" />
+    </Style>
+    <Style Selector="Border.compact :is(Control).held-since">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
   </Window.Styles>
 
-  <Border Background="#E61C1C1E"
+  <controls:ShrinkToFit>
+  <Border x:Name="Root"
+          Background="#E61C1C1E"
           CornerRadius="12"
           Padding="18,12"
           PointerPressed="OnDragAreaPressed">
@@ -254,8 +265,9 @@
       </ContextMenu>
     </Border.ContextMenu>
 
-    <StackPanel Spacing="8">
-      <Grid ColumnDefinitions="Auto,*">
+    <!-- One shared size scope over the headings and all groups keeps the columns aligned. -->
+    <Grid x:Name="Columns" RowDefinitions="Auto,Auto,*,Auto" Grid.IsSharedSizeScope="True">
+      <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
       <Button Classes="refresh" Classes.busy="{Binding IsRefreshing}"
               Content="⟳"
               VerticalAlignment="Center"
@@ -278,13 +290,11 @@
       </ListBox>
       </Grid>
 
-      <!-- One shared size scope over the headings and all groups keeps the columns aligned. -->
-      <StackPanel Spacing="2" Grid.IsSharedSizeScope="True">
       <!-- Margin: group padding (4) + the row's alert border (4) and padding (8) on the left; 4 + 8 on the right. -->
-      <Grid Margin="16,0,12,0" IsVisible="{Binding ShowsPositions}">
+      <Grid Grid.Row="1" Margin="16,0,12,2" IsVisible="{Binding ShowsPositions}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
-          <ColumnDefinition Width="180" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="Chart" />
           <ColumnDefinition Width="Auto" SharedSizeGroup="Price" />
           <ColumnDefinition Width="Auto" SharedSizeGroup="Change" />
           <ColumnDefinition Width="Auto" SharedSizeGroup="Invested" />
@@ -298,9 +308,13 @@
                    ToolTip.Tip="What selling the whole position at this price would bring, before the sale's costs (EUR)" />
         <TextBlock Grid.Column="6" Classes="column-heading" Text="Gain"
                    ToolTip.Tip="The whole position against the money put in" />
-        <TextBlock Grid.Column="7" Classes="column-heading" Text="Held since"
+        <TextBlock Grid.Column="7" Classes="column-heading held-since" Text="Held since"
                    ToolTip.Tip="First purchase, and how long ago it was" />
       </Grid>
+
+      <!-- Only the rows scroll: the range selector, the headings and the footer stay in view. -->
+      <ScrollViewer Grid.Row="2">
+      <StackPanel Spacing="8">
       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -328,7 +342,7 @@
                     <Grid Classes.stale="{Binding IsStale}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
-                        <ColumnDefinition Width="180" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="Chart" />
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Price" />
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Change" />
                         <ColumnDefinition Width="Auto" SharedSizeGroup="Invested" />
@@ -382,7 +396,7 @@
                       <TextBlock Grid.Column="6" Classes="position" MinWidth="72"
                                  Classes.up="{Binding IsPositionUp}" Classes.down="{Binding IsPositionDown}"
                                  Text="{Binding PositionGainText}" />
-                      <StackPanel Grid.Column="7" Margin="20,0,0,0" VerticalAlignment="Center">
+                      <StackPanel Grid.Column="7" Classes="held-since" Margin="20,0,0,0" VerticalAlignment="Center">
                         <TextBlock HorizontalAlignment="Right" Text="{Binding HeldSinceText}" />
                         <TextBlock Classes="market" HorizontalAlignment="Right" Text="{Binding HeldForText}"
                                    IsVisible="{Binding HeldForText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -397,7 +411,6 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      </StackPanel>
 
       <Border IsVisible="{Binding GoldBar.IsVisible}" Background="#14FFFFFF" CornerRadius="8"
               Padding="12,8" Margin="0,6,0,0">
@@ -450,12 +463,16 @@
         </StackPanel>
       </Border>
 
-      <Grid ColumnDefinitions="Auto,*">
+      </StackPanel>
+      </ScrollViewer>
+
+      <Grid Grid.Row="3" ColumnDefinitions="Auto,*" Margin="0,8,0,0">
         <TextBlock Classes="footer" Classes.low="{Binding Quota.IsLow}"
                    Text="{Binding Quota.Text}" ToolTip.Tip="{Binding Quota.Description}"
                    IsVisible="{Binding Quota.IsVisible}" Background="Transparent" />
         <TextBlock Grid.Column="1" Classes="footer" Text="{Binding LastUpdatedText}" HorizontalAlignment="Right" Margin="24,0,0,0" />
       </Grid>
-    </StackPanel>
+    </Grid>
   </Border>
+  </controls:ShrinkToFit>
 </Window>
