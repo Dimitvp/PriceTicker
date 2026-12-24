@@ -4,6 +4,9 @@ A small always-on-top desktop widget that shows the prices and charts of a perso
 gold and Bitcoin. Built with **.NET 10 (LTS)** and **Avalonia 11**, so it runs on Windows, macOS and Linux.
 
 - Borderless, semi-transparent window; drag it anywhere, starts in the top-right corner.
+- Adapts to the screen, also when the resolution changes while it runs (for example over a remote desktop
+  from a laptop): it shrinks to 80% at most to fit the height and then scrolls the rows, and on a narrow
+  screen it shortens the charts and hides "Held since". On a large screen it goes back to full size.
 - A sparkline chart per row over a selectable range: **1D · 1W · 3M · 6M · 1Y**. The percentage
   is the change over that range (for 1D: since the previous close). For exchange-traded instruments
   1D is the last trading session; for Bitcoin it is the last 24 hours.
